@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full bg-zinc-950 text-white">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PDF Chatbot</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/htmx.org@1.9.12/dist/htmx.min.js"></script>
+    <style>
+        .chat-bubble-user { background: #3b82f6; }
+        .chat-bubble-ai { background: #27272a; }
+    </style>
+</head>
+<body class="h-screen flex flex-col">
+    <div class="max-w-5xl mx-auto w-full h-full flex flex-col">
+        <!-- Header -->
+        <header class="bg-zinc-900 border-b border-zinc-800 p-4 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="w-9 h-9 bg-blue-600 rounded-xl flex items-center justify-center text-xl">📄</div>
+                <h1 class="text-2xl font-semibold">PDF Chat</h1>
+            </div>
+
+            <div class="flex gap-3">
+                <a href="/login">
+                    <button class="bg-green-600 hover:bg-green-700 px-4 py-2 rounded-xl">
+                    Login
+                    </button>
+                </a>
+                <a href="/signup">
+                    <button class="bg-purple-600 hover:bg-purple-700 px-4 py-2 rounded-xl">
+                    Signup
+                    </button>
+                </a>
+
+             
+
+            <button onclick="document.getElementById('file-upload').click()" 
+                    class="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 px-5 py-2.5 rounded-2xl font-medium transition">
+                <span>📤</span>
+                <span>Upload PDFs</span>
+            </button></div>
+            <input type="file" id="file-upload" multiple accept=".pdf" class="hidden" 
+                   onchange="handleUpload(this.files)">
+        </header>
+
+        <!-- Chat Area -->
+        <div id="chat-container" class="flex-1 overflow-y-auto p-6 space-y-8 bg-zinc-950">
+            <!-- Welcome Message -->
+            <div class="max-w-2xl mx-auto text-center py-12">
+                <div class="text-6xl mb-6">👋</div>
+                <h2 class="text-3xl font-medium mb-3">Ask questions about your PDFs</h2>
+                <p class="text-zinc-400">Upload documents and chat with their content using AI</p>
+            </div>
+        </div>
+
+        <!-- Input Area -->
+        <div class="border-t border-zinc-800 bg-zinc-900 p-6">
+            <form id="chat-form" class="max-w-3xl mx-auto flex gap-3">
+                <input 
+                    type="text" 
+                    id="user-input"
+                    class="flex-1 bg-zinc-800 border border-zinc-700 focus:border-blue-500 rounded-3xl px-6 py-4 text-lg outline-none"
+                    placeholder="Ask anything about the uploaded PDFs..." 
+                    required>
+                <button 
+                    type="submit"
+                    class="bg-blue-600 hover:bg-blue-700 px-10 rounded-3xl font-semibold transition">
+                    Send
+                </button>
+            </form>
+            <p class="text-center text-xs text-zinc-500 mt-3">Answers include page citations • Powered by OpenAI + Chroma</p>
+        </div>
+    </div>
+
+    <script>
+        const chatContainer = document.getElementById('chat-container');
+        
+        function addMessage(role, content, sources = [], excerpts = []) {
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `flex ${role === 'user' ? 'justify-end' : 'justify-start'}`;
+            
+            let html = `
+                <div class="max-w-[85%] ${role === 'user' ? 'chat-bubble-user' : 'chat-bubble-ai'} rounded-3xl px-6 py-5">
+                    <div class="whitespace-pre-wrap leading-relaxed">${content}</div>
+            `;
+            
+            if (role === 'ai' && sources.length > 0) {
+                html += `
+                    <div class="mt-5 pt-4 border-t border-zinc-700 text-xs">
+                        <div class="font-medium text-blue-400 mb-2">Sources:</div>
+                        <div class="flex flex-wrap gap-2">
+                            ${sources.map(s => `<span class="inline-block bg-zinc-800 px-3 py-1 rounded-xl">${s}</span>`).join('')}
+                        </div>
+                    </div>
+                `;
+            }
+            
+            html += `</div>`;
+            messageDiv.innerHTML = html;
+            chatContainer.appendChild(messageDiv);
+            chatContainer.scrollTop = chatContainer.scrollHeight;
+        }
+
+        // Handle form submission
+        document.getElementById('chat-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const input = document.getElementById('user-input');
+            const question = input.value.trim();
+            
+            if (!question) return;
+            
+            // Add user message
+            addMessage('user', question);
+            input.value = '';
+            
+            // Show loading
+            const loadingId = 'loading-' + Date.now();
+            const loadingDiv = document.createElement('div');
+            loadingDiv.id = loadingId;
+            loadingDiv.className = 'flex justify-start';
+            loadingDiv.innerHTML = `
+                <div class="chat-bubble-ai rounded-3xl px-6 py-5">
+                    <div class="flex items-center gap-2">
+                        <div class="animate-pulse">Thinking</div>
+                        <span class="inline-block w-2 h-2 bg-zinc-400 rounded-full animate-bounce"></span>
+                    </div>
+                </div>`;
+            chatContainer.appendChild(loadingDiv);
+            chatContainer.scrollTop = chatContainer.scrollHeight;
+            
+            try {
+                const formData = new URLSearchParams();
+                formData.append('question', question);
+                
+                const response = await fetch('/chat', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                    body: formData
+                });
+                const data=await response.json();
+                console.log("chat Response:",data);
+                document.getElementById(loadingId).remove();
+                
+                if (data.answer) {
+                    addMessage(
+                        'ai',
+                        data.answer,
+                        data.sources || [],
+                        data.excerpts || []
+                    );
+                }
+                else if (data.detail) {
+                    addMessage(
+                        'ai',
+                        'Error: ' + data.detail
+                    );
+                }
+                else {
+                    addMessage(
+                        'ai',
+                        JSON.stringify(data)
+                    );
+                }
+                
+                
+            } catch (err) {
+                document.getElementById(loadingId).remove();
+                addMessage('ai', 'Sorry, something went wrong. Please try again.');
+            }
+        });
+
+        // Upload handler
+        async function handleUpload(files) {
+            if (files.length === 0) return;
+            
+            const formData = new FormData();
+            for (let file of files) {
+                formData.append('files', file);
+            }
+            
+            try {
+                const response = await fetch('/upload', {
+                    method: 'POST',
+                    body: formData
+                });
+                const data=await response.json();
+                
+                console.log("Upload Response:", data);
+                if (data.message) {
+                    alert(data.message);
+                } else if (data.detail) {
+                    alert("Error: " + data.detail);
+                } else {
+                    alert(JSON.stringify(data));
+                }                
+            } catch (e) {
+                alert('Upload failed. Please try again.');
+            }
+        }
+
+        // Keyboard shortcut
+        document.addEventListener('keydown', (e) => {
+            if (e.key === '/' && document.getElementById('user-input') !== document.activeElement) {
+                e.preventDefault();
+                document.getElementById('user-input').focus();
+            }
+        });
+    </script>
+</body>
+</html>

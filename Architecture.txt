@@ -1,0 +1,44 @@
+User
+                 │
+                 ▼
+         Web Browser UI
+          (HTML/CSS/JS)
+                 │
+                 ▼
+             FastAPI
+            (main.py)
+                 │
+      ┌──────────┴──────────┐
+      │                     │
+      ▼                     ▼
+ PDF Upload API      Chat API
+      │                     │
+      ▼                     ▼
+ pdfplumber         User Question
+      │                     │
+      ▼                     ▼
+ Extract Text       Generate Embedding
+      │                     │
+      ▼                     ▼
+ Text Chunking      ChromaDB Search
+      │                     │
+      ▼                     ▼
+ SentenceTransformer
+      │
+      ▼
+ Generate Embeddings
+      │
+      ▼
+ ChromaDB Vector DB
+      │
+      ▼
+ Retrieve Relevant Chunks
+      │
+      ▼
+ OpenAI GPT-4o-mini
+      │
+      ▼
+ Final Answer
+      │
+      ▼
+ Browser Response
